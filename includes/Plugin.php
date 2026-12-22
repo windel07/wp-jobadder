@@ -14,6 +14,7 @@ use WPJobAdder\Auth\OAuth;
 use WPJobAdder\Frontend\Shortcode;
 use WPJobAdder\Jobs\ApplyUrl;
 use WPJobAdder\Rest\JobsController;
+use WPJobAdder\Rest\SettingsController;
 use WPJobAdder\Support\Crypto;
 
 /**
@@ -33,6 +34,7 @@ class Plugin {
 		$oauth->register();
 		( new Shortcode( $repo, $apply ) )->register();
 		( new JobsController( $repo, $apply ) )->register();
+		( new SettingsController( $settings, $repo ) )->register();
 
 		if ( is_admin() ) {
 			( new SettingsPage() )->register();

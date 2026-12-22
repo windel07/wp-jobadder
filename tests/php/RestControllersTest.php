@@ -12,6 +12,7 @@ use Mockery;
 use WPJobAdder\Api\JobRepository;
 use WPJobAdder\Jobs\ApplyUrl;
 use WPJobAdder\Rest\JobsController;
+use WPJobAdder\Rest\SettingsController;
 use WPJobAdder\Settings;
 use WPJobAdder\Support\Crypto;
 
@@ -35,6 +36,47 @@ class RestControllersTest extends TestCase {
 				'wp_kses_post' => static fn( $html ) => strip_tags( $html, '<p>' ),
 			]
 		);
+	}
+
+	public function test_settings_routes_require_manage_options(): void {
+		Functions\expect( 'current_user_can' )->once()->with( 'manage_options' )->andReturn( false );
+
+		$this->assertFalse( ( new SettingsController( $this->settings, $this->repo ) )->can_manage() );
+	}
+
+	public function test_settings_payload_never_contains_the_secret(): void {
+		$this->settings->update(
+			[
+				'client_id'     => 'client',
+				'client_secret' => 'top-secret',
+			]
+		);
+
+		$payload = ( new SettingsController( $this->settings, $this->repo ) )->get_settings();
+
+		$this->assertTrue( $payload['has_client_secret'] );
+		$this->assertArrayNotHasKey( 'client_secret', $payload );
+		$this->assertStringNotContainsString( 'top-secret', json_encode( $payload ) );
+		$this->assertStringContainsString( 'action=wpja_oauth_callback', $payload['redirect_uri'] );
+	}
+
+	public function test_changing_board_clears_cache_and_changing_client_disconnects(): void {
+		$this->settings->update( [ 'client_id' => 'old' ] );
+		$this->settings->save_tokens( [ 'refresh_token' => 'rt' ] );
+		$this->repo->shouldReceive( 'clear_cache' )->once();
+
+		$payload = ( new SettingsController( $this->settings, $this->repo ) )->update_settings(
+			new \WP_REST_Request(
+				[
+					'client_id' => 'new',
+					'board_id'  => 4,
+					'unknown'   => 'ignored',
+				]
+			)
+		);
+
+		$this->assertSame( 4, $payload['board_id'] );
+		$this->assertFalse( $payload['connected'] );
 	}
 
 	public function test_job_route_returns_sanitized_job(): void {
