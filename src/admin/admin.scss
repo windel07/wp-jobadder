@@ -1,0 +1,52 @@
+.wpja-settings {
+	display: grid;
+	gap: 24px;
+	max-width: 760px;
+	margin-top: 16px;
+}
+
+.wpja-card__title {
+	margin: 0;
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.wpja-card__body {
+	display: grid;
+	gap: 20px;
+}
+
+.wpja-card__text {
+	margin: 0;
+}
+
+.wpja-status {
+	padding: 2px 8px;
+	border-radius: 2px;
+	background: #f0f0f0;
+	color: #757575;
+	font-size: 12px;
+
+	&.is-connected {
+		background: #edfaef;
+		color: #008a20;
+	}
+}
+
+.wpja-copy {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+
+	code {
+		padding: 6px 8px;
+		word-break: break-all;
+	}
+}
+
+.wpja-settings__snackbars {
+	position: fixed;
+	bottom: 24px;
+	left: 184px;
+	z-index: 100000;
+}
