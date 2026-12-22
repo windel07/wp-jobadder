@@ -1,0 +1,37 @@
+{
+	"name": "wp-jobadder/wp-jobadder",
+	"description": "Displays JobAdder job board ads on WordPress pages with Gravity Forms application support.",
+	"type": "wordpress-plugin",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"php": ">=8.1"
+	},
+	"require-dev": {
+		"brain/monkey": "^2.6",
+		"dealerdirect/phpcodesniffer-composer-installer": "^1.0",
+		"mockery/mockery": "^1.6",
+		"phpunit/phpunit": "^10.5",
+		"wp-coding-standards/wpcs": "^3.1"
+	},
+	"autoload": {
+		"psr-4": {
+			"WPJobAdder\\": "includes/"
+		}
+	},
+	"autoload-dev": {
+		"psr-4": {
+			"WPJobAdder\\Tests\\": "tests/php/"
+		}
+	},
+	"scripts": {
+		"test": "phpunit",
+		"lint": "phpcs",
+		"lint:fix": "phpcbf"
+	},
+	"config": {
+		"allow-plugins": {
+			"dealerdirect/phpcodesniffer-composer-installer": true
+		},
+		"sort-packages": true
+	}
+}
