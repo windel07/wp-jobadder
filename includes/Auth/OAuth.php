@@ -1,0 +1,335 @@
+<?php
+/**
+ * JobAdder OAuth 2.0 (authorization code) flow.
+ *
+ * @package WPJobAdder
+ */
+
+namespace WPJobAdder\Auth;
+
+use WP_Error;
+use WPJobAdder\Admin\SettingsPage;
+use WPJobAdder\Settings;
+
+/**
+ * Connects the site to JobAdder and keeps the access token fresh.
+ */
+class OAuth {
+
+	public const AUTHORIZE_URL    = 'https://id.jobadder.com/connect/authorize';
+	public const TOKEN_URL        = 'https://id.jobadder.com/connect/token';
+	public const SCOPES           = 'read write offline_access';
+	public const DEFAULT_API_BASE = 'https://api.jobadder.com/v2';
+	public const ALERT_OPTION     = 'wpja_connection_alert_sent';
+
+	/**
+	 * Refresh this many seconds before the token expires.
+	 */
+	private const EXPIRY_LEEWAY = 60;
+
+	/**
+	 * Constructor.
+	 *
+	 * @param Settings $settings Settings store.
+	 */
+	public function __construct( private Settings $settings ) {}
+
+	/**
+	 * Register the admin-post handlers.
+	 */
+	public function register(): void {
+		add_action( 'admin_post_wpja_oauth_start', [ $this, 'handle_start' ] );
+		add_action( 'admin_post_wpja_oauth_callback', [ $this, 'handle_callback' ] );
+	}
+
+	/**
+	 * The redirect URI to register in the JobAdder developer portal.
+	 */
+	public static function redirect_uri(): string {
+		return admin_url( 'admin-post.php?action=wpja_oauth_callback' );
+	}
+
+	/**
+	 * The URL the Connect button links to.
+	 */
+	public static function start_url(): string {
+		return wp_nonce_url( admin_url( 'admin-post.php?action=wpja_oauth_start' ), 'wpja_oauth_start' );
+	}
+
+	/**
+	 * The JobAdder authorize URL.
+	 *
+	 * @param string $state Anti-CSRF state value.
+	 */
+	public function authorize_url( string $state ): string {
+		$params = [
+			'response_type' => 'code',
+			'client_id'     => (string) $this->settings->get( 'client_id' ),
+			'scope'         => self::SCOPES,
+			'redirect_uri'  => self::redirect_uri(),
+			'state'         => $state,
+		];
+
+		return add_query_arg( array_map( 'rawurlencode', $params ), self::AUTHORIZE_URL );
+	}
+
+	/**
+	 * Send the admin to JobAdder to approve access.
+	 */
+	public function handle_start(): void {
+		$this->require_admin();
+		check_admin_referer( 'wpja_oauth_start' );
+
+		if ( '' === (string) $this->settings->get( 'client_id' ) || ! $this->settings->has_client_secret() ) {
+			$this->back_to_settings( 'missing_credentials' );
+		}
+
+		$state = wp_generate_password( 32, false );
+		set_transient( $this->state_key(), $state, 10 * MINUTE_IN_SECONDS );
+
+		// phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- External JobAdder login.
+		wp_redirect( $this->authorize_url( $state ) );
+		exit;
+	}
+
+	/**
+	 * Handle JobAdder's redirect back to the site.
+	 */
+	public function handle_callback(): void {
+		$this->require_admin();
+
+		// The OAuth state value protects this request instead of a nonce.
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended
+		$state = isset( $_GET['state'] ) ? sanitize_text_field( wp_unslash( $_GET['state'] ) ) : '';
+		$code  = isset( $_GET['code'] ) ? sanitize_text_field( wp_unslash( $_GET['code'] ) ) : '';
+		$error = isset( $_GET['error'] );
+		// phpcs:enable
+
+		$expected = get_transient( $this->state_key() );
+		delete_transient( $this->state_key() );
+
+		if ( ! is_string( $expected ) || '' === $state || ! hash_equals( $expected, $state ) ) {
+			$this->back_to_settings( 'invalid_state' );
+		}
+
+		if ( $error || '' === $code ) {
+			$this->back_to_settings( 'denied' );
+		}
+
+		$result = $this->exchange_code( $code );
+
+		$this->back_to_settings( is_wp_error( $result ) ? 'connect_failed' : 'connected' );
+	}
+
+	/**
+	 * Exchange an authorization code for tokens and save them.
+	 *
+	 * @param string $code Authorization code.
+	 * @return array|WP_Error Tokens or error.
+	 */
+	public function exchange_code( string $code ) {
+		$tokens = $this->request_token(
+			[
+				'grant_type'   => 'authorization_code',
+				'code'         => $code,
+				'redirect_uri' => self::redirect_uri(),
+			]
+		);
+
+		if ( is_wp_error( $tokens ) ) {
+			return $tokens;
+		}
+
+		$this->settings->save_tokens( $tokens );
+		delete_option( self::ALERT_OPTION );
+
+		return $tokens;
+	}
+
+	/**
+	 * A valid access token, refreshed when needed.
+	 *
+	 * @return string|WP_Error
+	 */
+	public function access_token() {
+		$tokens = $this->settings->tokens();
+
+		if ( empty( $tokens['access_token'] ) ) {
+			return new WP_Error( 'wpja_not_connected', __( 'The site is not connected to JobAdder.', 'wp-jobadder' ) );
+		}
+
+		if ( (int) ( $tokens['expires_at'] ?? 0 ) <= time() + self::EXPIRY_LEEWAY ) {
+			$tokens = $this->refresh();
+
+			if ( is_wp_error( $tokens ) ) {
+				return $tokens;
+			}
+		}
+
+		return (string) $tokens['access_token'];
+	}
+
+	/**
+	 * Use the refresh token to get a new access token.
+	 *
+	 * @return array|WP_Error New tokens or error.
+	 */
+	public function refresh() {
+		$current = $this->settings->tokens();
+
+		if ( empty( $current['refresh_token'] ) ) {
+			return new WP_Error( 'wpja_not_connected', __( 'The site is not connected to JobAdder.', 'wp-jobadder' ) );
+		}
+
+		$tokens = $this->request_token(
+			[
+				'grant_type'    => 'refresh_token',
+				'refresh_token' => $current['refresh_token'],
+			]
+		);
+
+		if ( is_wp_error( $tokens ) ) {
+			$status = (int) ( $tokens->get_error_data()['status'] ?? 0 );
+
+			// Another request may have rotated the refresh token in the meantime.
+			$latest = $this->settings->tokens( true );
+
+			if ( ! empty( $latest['refresh_token'] ) && $latest['refresh_token'] !== $current['refresh_token'] ) {
+				return $latest;
+			}
+
+			// JobAdder rejected the refresh token: the connection is gone.
+			if ( in_array( $status, [ 400, 401 ], true ) ) {
+				$this->settings->clear_tokens();
+				$this->notify_admin();
+			}
+
+			return $tokens;
+		}
+
+		if ( '' === $tokens['refresh_token'] ) {
+			$tokens['refresh_token'] = $current['refresh_token'];
+		}
+
+		if ( '' === $tokens['api_base'] ) {
+			$tokens['api_base'] = (string) ( $current['api_base'] ?? '' );
+		}
+
+		$this->settings->save_tokens( $tokens );
+
+		return $tokens;
+	}
+
+	/**
+	 * POST to the token endpoint.
+	 *
+	 * @param array $params Grant parameters.
+	 * @return array|WP_Error Normalized tokens or error.
+	 */
+	private function request_token( array $params ) {
+		$response = wp_remote_post(
+			self::TOKEN_URL,
+			[
+				'timeout' => 15,
+				'headers' => [ 'Accept' => 'application/json' ],
+				'body'    => $params + [
+					'client_id'     => (string) $this->settings->get( 'client_id' ),
+					'client_secret' => $this->settings->client_secret(),
+				],
+			]
+		);
+
+		if ( is_wp_error( $response ) ) {
+			return $response;
+		}
+
+		$status = (int) wp_remote_retrieve_response_code( $response );
+		$body   = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+
+		if ( 200 !== $status || ! is_array( $body ) || empty( $body['access_token'] ) ) {
+			$message = is_array( $body ) ? ( $body['error_description'] ?? $body['error'] ?? '' ) : '';
+
+			return new WP_Error(
+				'wpja_token_error',
+				'' !== $message ? (string) $message : __( 'JobAdder token request failed.', 'wp-jobadder' ),
+				[ 'status' => $status ]
+			);
+		}
+
+		return [
+			'access_token'  => (string) $body['access_token'],
+			'refresh_token' => (string) ( $body['refresh_token'] ?? '' ),
+			'expires_at'    => time() + (int) ( $body['expires_in'] ?? HOUR_IN_SECONDS ),
+			'api_base'      => isset( $body['api'] ) ? self::normalize_api_base( (string) $body['api'] ) : '',
+		];
+	}
+
+	/**
+	 * Turn the token response's "api" value into a versioned base URL.
+	 *
+	 * @param string $api API URL from the token response.
+	 */
+	public static function normalize_api_base( string $api ): string {
+		$api = untrailingslashit( trim( $api ) );
+
+		$host = (string) wp_parse_url( $api, PHP_URL_HOST );
+
+		// Only send the token to JobAdder's own HTTPS hosts.
+		if ( ! preg_match( '#^https://#i', $api ) || ! preg_match( '/(^|\.)jobadder\.com$/i', $host ) ) {
+			return '';
+		}
+
+		return preg_match( '#/v\d+$#', $api ) ? $api : $api . '/v2';
+	}
+
+	/**
+	 * Email the site admin once when the connection breaks.
+	 */
+	private function notify_admin(): void {
+		if ( get_option( self::ALERT_OPTION ) ) {
+			return;
+		}
+
+		update_option( self::ALERT_OPTION, time(), false );
+
+		wp_mail(
+			(string) get_option( 'admin_email' ),
+			sprintf(
+				/* translators: %s: site name. */
+				__( '[%s] JobAdder connection lost', 'wp-jobadder' ),
+				wp_specialchars_decode( (string) get_option( 'blogname' ), ENT_QUOTES )
+			),
+			sprintf(
+				/* translators: %s: settings page URL. */
+				__( "The site can no longer reach JobAdder, so job listings may be out of date.\n\nReconnect here: %s", 'wp-jobadder' ),
+				SettingsPage::url()
+			)
+		);
+	}
+
+	/**
+	 * Stop unless the current user can manage options.
+	 */
+	private function require_admin(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'wp-jobadder' ), '', [ 'response' => 403 ] );
+		}
+	}
+
+	/**
+	 * Redirect to the settings page with a notice code, then stop.
+	 *
+	 * @param string $notice Notice code.
+	 */
+	private function back_to_settings( string $notice ): void {
+		wp_safe_redirect( add_query_arg( 'wpja_notice', $notice, SettingsPage::url() ) );
+		exit;
+	}
+
+	/**
+	 * Transient key for the current user's OAuth state.
+	 */
+	private function state_key(): string {
+		return 'wpja_oauth_state_' . get_current_user_id();
+	}
+}
