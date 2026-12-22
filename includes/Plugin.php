@@ -8,7 +8,11 @@
 namespace WPJobAdder;
 
 use WPJobAdder\Admin\SettingsPage;
+use WPJobAdder\Api\Client;
+use WPJobAdder\Api\JobRepository;
 use WPJobAdder\Auth\OAuth;
+use WPJobAdder\Frontend\Shortcode;
+use WPJobAdder\Jobs\ApplyUrl;
 use WPJobAdder\Support\Crypto;
 
 /**
@@ -22,8 +26,11 @@ class Plugin {
 	public function boot(): void {
 		$settings = new Settings( new Crypto() );
 		$oauth    = new OAuth( $settings );
+		$repo     = new JobRepository( new Client( $oauth, $settings ), $settings );
+		$apply    = new ApplyUrl( $settings );
 
 		$oauth->register();
+		( new Shortcode( $repo, $apply ) )->register();
 
 		if ( is_admin() ) {
 			( new SettingsPage() )->register();
