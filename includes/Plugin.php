@@ -12,6 +12,7 @@ use WPJobAdder\Api\Client;
 use WPJobAdder\Api\JobRepository;
 use WPJobAdder\Auth\OAuth;
 use WPJobAdder\Frontend\Shortcode;
+use WPJobAdder\GravityForms\Integration;
 use WPJobAdder\Jobs\ApplyUrl;
 use WPJobAdder\Rest\JobsController;
 use WPJobAdder\Rest\SettingsController;
@@ -35,6 +36,7 @@ class Plugin {
 		( new Shortcode( $repo, $apply ) )->register();
 		( new JobsController( $repo, $apply ) )->register();
 		( new SettingsController( $settings, $repo ) )->register();
+		( new Integration( $settings, $repo, $apply ) )->register();
 
 		if ( is_admin() ) {
 			( new SettingsPage() )->register();
