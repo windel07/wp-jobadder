@@ -1,6 +1,7 @@
 /**
  * Frontend entry: job list modal and minimal styles.
  */
+import './frontend.scss';
 import { initJobs } from './modal';
 
 const boot = () => {
