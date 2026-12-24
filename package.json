@@ -1,0 +1,43 @@
+{
+	"name": "wp-jobadder",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Displays JobAdder job board ads on WordPress pages with Gravity Forms application support.",
+	"license": "GPL-2.0-or-later",
+	"files": [
+		"wp-jobadder.php",
+		"uninstall.php",
+		"readme.txt",
+		"includes",
+		"templates",
+		"build"
+	],
+	"scripts": {
+		"build": "wp-scripts build admin=./src/admin/index.jsx frontend=./src/frontend/index.js",
+		"start": "wp-scripts start admin=./src/admin/index.jsx frontend=./src/frontend/index.js",
+		"lint:js": "wp-scripts lint-js src tests/js",
+		"lint:css": "wp-scripts lint-style \"src/**/*.scss\"",
+		"lint": "npm run lint:js && npm run lint:css",
+		"format": "wp-scripts format src tests/js",
+		"test:unit": "wp-scripts test-unit-js",
+		"plugin-zip": "npm run build && wp-scripts plugin-zip"
+	},
+	"devDependencies": {
+		"@testing-library/dom": "^10.4.2",
+		"@testing-library/jest-dom": "^8.0.0",
+		"@testing-library/react": "^16.3.3",
+		"@vitejs/plugin-react": "^6.3.1",
+		"@wordpress/api-fetch": "^8.4.1",
+		"@wordpress/components": "^45.2.1",
+		"@wordpress/compose": "^9.4.1",
+		"@wordpress/data": "^11.4.1",
+		"@wordpress/dom-ready": "^5.4.1",
+		"@wordpress/element": "^10.4.1",
+		"@wordpress/i18n": "^7.4.1",
+		"@wordpress/notices": "^6.4.1",
+		"@wordpress/scripts": "^38.0.1",
+		"jsdom": "^31.3.0",
+		"vite": "^8.4.5",
+		"vitest": "^5.1.2"
+	}
+}

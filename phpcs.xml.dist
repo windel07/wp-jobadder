@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<ruleset name="WP JobAdder">
+	<description>Coding standards for WP JobAdder.</description>
+
+	<file>./wp-jobadder.php</file>
+	<file>./uninstall.php</file>
+	<file>./includes</file>
+	<file>./templates</file>
+
+	<arg name="extensions" value="php"/>
+	<arg value="sp"/>
+	<arg name="colors"/>
+
+	<config name="minimum_wp_version" value="6.5"/>
+	<config name="testVersion" value="8.1-"/>
+
+	<rule ref="WordPress">
+		<!-- PSR-4 class file names. -->
+		<exclude name="WordPress.Files.FileName"/>
+		<!-- Short array syntax is used throughout. -->
+		<exclude name="Universal.Arrays.DisallowShortArraySyntax"/>
+	</rule>
+
+	<rule ref="WordPress.WP.I18n">
+		<properties>
+			<property name="text_domain" type="array">
+				<element value="wp-jobadder"/>
+			</property>
+		</properties>
+	</rule>
+
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+		<properties>
+			<property name="prefixes" type="array">
+				<element value="wpja"/>
+				<element value="WPJobAdder"/>
+			</property>
+		</properties>
+	</rule>
+</ruleset>
