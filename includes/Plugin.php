@@ -35,7 +35,7 @@ class Plugin {
 		$oauth->register();
 		( new Shortcode( $repo, $apply ) )->register();
 		( new JobsController( $repo, $apply ) )->register();
-		( new SettingsController( $settings, $repo ) )->register();
+		( new SettingsController( $settings, $repo, $oauth ) )->register();
 		( new Integration( $settings, $repo, $apply ) )->register();
 
 		if ( is_admin() ) {

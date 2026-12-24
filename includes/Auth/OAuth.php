@@ -18,6 +18,7 @@ class OAuth {
 
 	public const AUTHORIZE_URL    = 'https://id.jobadder.com/connect/authorize';
 	public const TOKEN_URL        = 'https://id.jobadder.com/connect/token';
+	public const REVOKE_URL       = 'https://id.jobadder.com/connect/revocation';
 	public const SCOPES           = 'read write offline_access';
 	public const DEFAULT_API_BASE = 'https://api.jobadder.com/v2';
 	public const ALERT_OPTION     = 'wpja_connection_alert_sent';
@@ -250,6 +251,39 @@ class OAuth {
 		$this->settings->save_tokens( $tokens );
 
 		return $tokens;
+	}
+
+	/**
+	 * Revoke the refresh token at JobAdder and forget the tokens. They are forgotten
+	 * even when JobAdder can't be reached.
+	 */
+	public function disconnect(): void {
+		// Wait for a running refresh, so it can't save new tokens after they are cleared.
+		$lock = $this->acquire_lock();
+
+		try {
+			$token       = (string) ( $this->settings->tokens( true )['refresh_token'] ?? '' );
+			$credentials = $this->settings->credentials();
+
+			if ( '' !== $token && '' !== $credentials['source'] ) {
+				wp_remote_post(
+					self::REVOKE_URL,
+					[
+						'timeout' => 5,
+						'body'    => [
+							'token'           => $token,
+							'token_type_hint' => 'refresh_token',
+							'client_id'       => $credentials['client_id'],
+							'client_secret'   => $credentials['client_secret'],
+						],
+					]
+				);
+			}
+
+			$this->settings->clear_tokens();
+		} finally {
+			$this->release_lock( $lock );
+		}
 	}
 
 	/**

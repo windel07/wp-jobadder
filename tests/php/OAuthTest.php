@@ -214,6 +214,25 @@ class OAuthTest extends TestCase {
 		$this->assertSame( 'new', ( new OAuth( $this->settings ) )->refresh()['access_token'] );
 	}
 
+	public function test_disconnect_revokes_and_clears_tokens_even_when_revocation_fails(): void {
+		$this->save_expired_tokens();
+		Functions\expect( 'wp_remote_post' )
+			->once()
+			->with(
+				OAuth::REVOKE_URL,
+				\Mockery::on(
+					static fn( $args ) => 'rt' === $args['body']['token']
+						&& 'client' === $args['body']['client_id']
+						&& 'secret' === $args['body']['client_secret']
+				)
+			)
+			->andReturn( new \WP_Error( 'http_request_failed' ) );
+
+		( new OAuth( $this->settings ) )->disconnect();
+
+		$this->assertFalse( $this->settings->is_connected() );
+	}
+
 	public function test_normalize_api_base_only_accepts_jobadder_https_hosts(): void {
 		$this->assertSame( 'https://api.jobadder.com/v2', OAuth::normalize_api_base( 'https://api.jobadder.com/v2/' ) );
 		$this->assertSame( 'https://us1api.jobadder.com/v2', OAuth::normalize_api_base( 'https://us1api.jobadder.com' ) );

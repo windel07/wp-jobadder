@@ -10,6 +10,7 @@ namespace WPJobAdder\Tests;
 use Brain\Monkey\Functions;
 use Mockery;
 use WPJobAdder\Api\JobRepository;
+use WPJobAdder\Auth\OAuth;
 use WPJobAdder\Jobs\ApplyUrl;
 use WPJobAdder\Rest\JobsController;
 use WPJobAdder\Rest\SettingsController;
@@ -41,7 +42,7 @@ class RestControllersTest extends TestCase {
 	public function test_settings_routes_require_manage_options(): void {
 		Functions\expect( 'current_user_can' )->once()->with( 'manage_options' )->andReturn( false );
 
-		$this->assertFalse( ( new SettingsController( $this->settings, $this->repo ) )->can_manage() );
+		$this->assertFalse( ( new SettingsController( $this->settings, $this->repo, new OAuth( $this->settings ) ) )->can_manage() );
 	}
 
 	public function test_settings_payload_never_contains_the_secret(): void {
@@ -52,7 +53,7 @@ class RestControllersTest extends TestCase {
 			]
 		);
 
-		$payload = ( new SettingsController( $this->settings, $this->repo ) )->get_settings();
+		$payload = ( new SettingsController( $this->settings, $this->repo, new OAuth( $this->settings ) ) )->get_settings();
 
 		$this->assertTrue( $payload['has_client_secret'] );
 		$this->assertSame( 'settings', $payload['credentials_source'] );
@@ -66,7 +67,7 @@ class RestControllersTest extends TestCase {
 		$this->settings->save_tokens( [ 'refresh_token' => 'rt' ] );
 		$this->repo->shouldReceive( 'clear_cache' )->once();
 
-		$payload = ( new SettingsController( $this->settings, $this->repo ) )->update_settings(
+		$payload = ( new SettingsController( $this->settings, $this->repo, new OAuth( $this->settings ) ) )->update_settings(
 			new \WP_REST_Request(
 				[
 					'client_id' => 'new',
@@ -88,13 +89,22 @@ class RestControllersTest extends TestCase {
 		};
 		$settings->save_tokens( [ 'refresh_token' => 'rt' ] );
 
-		$payload = ( new SettingsController( $settings, $this->repo ) )->update_settings(
+		$payload = ( new SettingsController( $settings, $this->repo, new OAuth( $settings ) ) )->update_settings(
 			new \WP_REST_Request( [ 'client_id' => 'new' ] )
 		);
 
 		$this->assertTrue( $payload['connected'] );
 		$this->assertSame( 'constant', $payload['credentials_source'] );
 		$this->assertStringNotContainsString( 'const-secret', json_encode( $payload ) );
+	}
+
+	public function test_disconnect_clears_tokens_and_cache(): void {
+		$this->settings->save_tokens( [ 'refresh_token' => 'rt' ] );
+		$this->repo->shouldReceive( 'clear_cache' )->once();
+
+		$payload = ( new SettingsController( $this->settings, $this->repo, new OAuth( $this->settings ) ) )->disconnect();
+
+		$this->assertFalse( $payload['connected'] );
 	}
 
 	public function test_job_route_returns_sanitized_job(): void {

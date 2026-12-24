@@ -23,8 +23,9 @@ class SettingsController {
 	 *
 	 * @param Settings      $settings Settings store.
 	 * @param JobRepository $repo     Job source.
+	 * @param OAuth         $oauth    JobAdder connection.
 	 */
-	public function __construct( private Settings $settings, private JobRepository $repo ) {}
+	public function __construct( private Settings $settings, private JobRepository $repo, private OAuth $oauth ) {}
 
 	/**
 	 * Hook route registration.
@@ -169,7 +170,7 @@ class SettingsController {
 	 * POST /disconnect.
 	 */
 	public function disconnect(): array {
-		$this->settings->clear_tokens();
+		$this->oauth->disconnect();
 		$this->repo->clear_cache();
 
 		return $this->payload();
