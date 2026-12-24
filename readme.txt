@@ -15,6 +15,13 @@ Shows JobAdder job board ads on any page and attaches the job to Gravity Forms a
 * Responses are cached for 15 minutes. If JobAdder is unreachable, the last successful copy (up to a day old) is shown.
 * Gravity Forms: submissions of the chosen application form are blocked unless the job is on the board and not expired. The job is saved as entry meta (title, ad ID, reference, location, application URL).
 
+= Connection =
+
+* App credentials come from the `wp-config.php` constants when both are set, otherwise from the settings screen. The two are never mixed.
+* Tokens, and a Client Secret saved on the settings screen, are stored encrypted in the database.
+* The access token is refreshed automatically when the plugin needs it. If JobAdder rejects the refresh token, the site admin is emailed once and has to reconnect.
+* Disconnect revokes the refresh token at JobAdder and deletes the stored tokens.
+
 = Gravity Forms extras =
 
 * Hidden fields with "Allow field to be populated dynamically" and a parameter name of `job_id`, `job_title` or `job_reference` are filled automatically.
@@ -37,9 +44,13 @@ Copy any file from the plugin's `templates/` folder to `yourtheme/wp-jobadder/` 
 == Installation ==
 
 1. In the JobAdder developer portal, register an app and add the Redirect URI shown on Settings → JobAdder.
-2. Enter the Client ID and Client Secret, save, then click "Connect to JobAdder".
-3. Choose the job board, the application page and the Gravity Forms application form.
-4. Add `[jobadder_jobs]` to a page.
+2. Add the app's credentials to `wp-config.php`:
+   `define( 'WPJA_CLIENT_ID', 'your-client-id' );`
+   `define( 'WPJA_CLIENT_SECRET', 'your-client-secret' );`
+   If you can't edit that file, enter them under Settings → JobAdder → Advanced instead.
+3. Click "Connect to JobAdder" on Settings → JobAdder and approve access.
+4. Choose the job board, the application page and the Gravity Forms application form.
+5. Add `[jobadder_jobs]` to a page.
 
 == Development ==
 

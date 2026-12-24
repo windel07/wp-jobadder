@@ -23,6 +23,35 @@ class WP_Error {
 	}
 }
 
+class WPJA_Test_DB {
+	public string $options = 'wp_options';
+	public array $queries  = [];
+
+	/** GET_LOCK result: "1" taken, "0" timed out, null unsupported. */
+	public ?string $lock = '1';
+
+	/** Runs while the caller waits for the lock. */
+	public ?Closure $while_waiting = null;
+
+	public function prepare( $query, ...$args ) {
+		return vsprintf( $query, $args );
+	}
+
+	public function get_var( $query ) {
+		$this->queries[] = $query;
+
+		if ( ! str_contains( $query, 'GET_LOCK' ) ) {
+			return '1';
+		}
+
+		if ( $this->while_waiting ) {
+			( $this->while_waiting )();
+		}
+
+		return $this->lock;
+	}
+}
+
 class WP_REST_Request implements ArrayAccess {
 	public function __construct( private array $params = [] ) {}
 

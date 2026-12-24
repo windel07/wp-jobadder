@@ -70,6 +70,43 @@ class Settings {
 	}
 
 	/**
+	 * The JobAdder app credentials, from the first source that has both an ID and a secret:
+	 * the wp-config.php constants, then the settings screen.
+	 *
+	 * @return array{client_id: string, client_secret: string, source: string} Source is "constant", "settings" or "" when there are none.
+	 */
+	public function credentials(): array {
+		$sources = [
+			'constant' => $this->constant_credentials(),
+			'settings' => [ (string) $this->get( 'client_id' ), $this->client_secret() ],
+		];
+
+		foreach ( $sources as $source => [ $client_id, $client_secret ] ) {
+			if ( '' !== $client_id && '' !== $client_secret ) {
+				return compact( 'client_id', 'client_secret', 'source' );
+			}
+		}
+
+		return [
+			'client_id'     => '',
+			'client_secret' => '',
+			'source'        => '',
+		];
+	}
+
+	/**
+	 * The client ID and secret constants. Empty strings when they aren't defined.
+	 *
+	 * @return array{0: string, 1: string}
+	 */
+	protected function constant_credentials(): array {
+		return [
+			defined( 'WPJA_CLIENT_ID' ) ? trim( (string) WPJA_CLIENT_ID ) : '',
+			defined( 'WPJA_CLIENT_SECRET' ) ? trim( (string) WPJA_CLIENT_SECRET ) : '',
+		];
+	}
+
+	/**
 	 * Sanitize and save the given settings. Keys that aren't passed keep their value,
 	 * and an empty client secret keeps the saved one.
 	 *

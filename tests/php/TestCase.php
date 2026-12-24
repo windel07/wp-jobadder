@@ -36,6 +36,7 @@ abstract class TestCase extends BaseTestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		$GLOBALS['wpdb'] = new \WPJA_Test_DB();
 
 		Functions\stubTranslationFunctions();
 		Functions\stubEscapeFunctions();
