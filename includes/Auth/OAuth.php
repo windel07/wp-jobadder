@@ -28,6 +28,11 @@ class OAuth {
 	private const EXPIRY_LEEWAY = 60;
 
 	/**
+	 * Seconds to wait for the token lock. Longer than a token request can take.
+	 */
+	private const LOCK_WAIT = 20;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Settings $settings Settings store.
@@ -172,13 +177,41 @@ class OAuth {
 	/**
 	 * Use the refresh token to get a new access token.
 	 *
+	 * Only one request refreshes at a time, because JobAdder may reject a refresh token
+	 * that another request has just used.
+	 *
 	 * @return array|WP_Error New tokens or error.
 	 */
 	public function refresh() {
 		$current = $this->settings->tokens();
+		$lock    = $this->acquire_lock();
+
+		if ( '0' === $lock ) {
+			return new WP_Error( 'wpja_refresh_busy', __( 'Another request is already refreshing the JobAdder connection.', 'wp-jobadder' ) );
+		}
+
+		try {
+			return $this->refresh_tokens( $current );
+		} finally {
+			$this->release_lock( $lock );
+		}
+	}
+
+	/**
+	 * Refresh, unless another request did so while this one waited for the lock.
+	 *
+	 * @param array $before Tokens as they were before waiting.
+	 * @return array|WP_Error New tokens or error.
+	 */
+	private function refresh_tokens( array $before ) {
+		$current = $this->settings->tokens( true );
 
 		if ( empty( $current['refresh_token'] ) ) {
 			return new WP_Error( 'wpja_not_connected', __( 'The site is not connected to JobAdder.', 'wp-jobadder' ) );
+		}
+
+		if ( ! empty( $current['access_token'] ) && ( $before['access_token'] ?? '' ) !== $current['access_token'] ) {
+			return $current;
 		}
 
 		$tokens = $this->request_token(
@@ -189,17 +222,16 @@ class OAuth {
 		);
 
 		if ( is_wp_error( $tokens ) ) {
-			$status = (int) ( $tokens->get_error_data()['status'] ?? 0 );
-
-			// Another request may have rotated the refresh token in the meantime.
+			// Without lock support, another request may have rotated the refresh token in the meantime.
 			$latest = $this->settings->tokens( true );
 
 			if ( ! empty( $latest['refresh_token'] ) && $latest['refresh_token'] !== $current['refresh_token'] ) {
 				return $latest;
 			}
 
-			// JobAdder rejected the refresh token: the connection is gone.
-			if ( in_array( $status, [ 400, 401 ], true ) ) {
+			// JobAdder rejected the refresh token: the connection is gone. Other errors,
+			// such as wrong app credentials or an outage, can be fixed without reconnecting.
+			if ( 'invalid_grant' === ( $tokens->get_error_data()['oauth_error'] ?? '' ) ) {
 				$this->settings->clear_tokens();
 				$this->notify_admin();
 			}
@@ -218,6 +250,43 @@ class OAuth {
 		$this->settings->save_tokens( $tokens );
 
 		return $tokens;
+	}
+
+	/**
+	 * Take the site's token lock, waiting for another request to finish with it.
+	 *
+	 * @return string|null "1" when taken, "0" on timeout, null when the database doesn't support locks.
+	 */
+	private function acquire_lock(): ?string {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock can't be cached.
+		$result = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, %d )', $this->lock_name(), self::LOCK_WAIT ) );
+
+		return null === $result ? null : (string) $result;
+	}
+
+	/**
+	 * Release the token lock if this request holds it.
+	 *
+	 * @param string|null $lock Result of acquire_lock().
+	 */
+	private function release_lock( ?string $lock ): void {
+		global $wpdb;
+
+		if ( '1' === $lock ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock can't be cached.
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', $this->lock_name() ) );
+		}
+	}
+
+	/**
+	 * Lock name, unique to this site because locks are shared by the whole database server.
+	 */
+	private function lock_name(): string {
+		global $wpdb;
+
+		return 'wpja_tokens_' . md5( DB_NAME . $wpdb->options );
 	}
 
 	/**
@@ -258,7 +327,10 @@ class OAuth {
 			return new WP_Error(
 				'wpja_token_error',
 				'' !== $message ? (string) $message : __( 'JobAdder token request failed.', 'wp-jobadder' ),
-				[ 'status' => $status ]
+				[
+					'status'      => $status,
+					'oauth_error' => is_array( $body ) ? (string) ( $body['error'] ?? '' ) : '',
+				]
 			);
 		}
 
