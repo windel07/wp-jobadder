@@ -44,6 +44,32 @@
 	}
 }
 
+.wpja-code {
+	margin: 0;
+	padding: 6px 8px;
+	overflow-x: auto;
+	background: #f0f0f0;
+
+	code {
+		padding: 0;
+		background: none;
+		word-break: normal;
+	}
+}
+
+.wpja-advanced {
+
+	summary {
+		cursor: pointer;
+	}
+}
+
+.wpja-advanced__body {
+	display: grid;
+	gap: 20px;
+	margin-top: 16px;
+}
+
 .wpja-settings__snackbars {
 	position: fixed;
 	bottom: 24px;

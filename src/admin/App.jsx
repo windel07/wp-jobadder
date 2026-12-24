@@ -21,7 +21,7 @@ const OAUTH_NOTICES = {
 	connect_failed: [
 		'error',
 		__(
-			'JobAdder did not accept the connection. Check the Client ID, Client Secret and Redirect URI.',
+			'JobAdder did not accept the connection. Check the app credentials and the Redirect URI.',
 			'wp-jobadder'
 		),
 	],
@@ -38,7 +38,7 @@ const OAUTH_NOTICES = {
 	],
 	missing_credentials: [
 		'error',
-		__( 'Save the Client ID and Client Secret first.', 'wp-jobadder' ),
+		__( 'Add the JobAdder app credentials first.', 'wp-jobadder' ),
 	],
 };
 
