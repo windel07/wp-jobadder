@@ -55,6 +55,7 @@ class RestControllersTest extends TestCase {
 		$payload = ( new SettingsController( $this->settings, $this->repo ) )->get_settings();
 
 		$this->assertTrue( $payload['has_client_secret'] );
+		$this->assertSame( 'settings', $payload['credentials_source'] );
 		$this->assertArrayNotHasKey( 'client_secret', $payload );
 		$this->assertStringNotContainsString( 'top-secret', json_encode( $payload ) );
 		$this->assertStringContainsString( 'action=wpja_oauth_callback', $payload['redirect_uri'] );
@@ -77,6 +78,23 @@ class RestControllersTest extends TestCase {
 
 		$this->assertSame( 4, $payload['board_id'] );
 		$this->assertFalse( $payload['connected'] );
+	}
+
+	public function test_changing_saved_client_keeps_a_connection_made_with_constants(): void {
+		$settings = new class( new Crypto() ) extends Settings {
+			protected function constant_credentials(): array {
+				return [ 'const-id', 'const-secret' ];
+			}
+		};
+		$settings->save_tokens( [ 'refresh_token' => 'rt' ] );
+
+		$payload = ( new SettingsController( $settings, $this->repo ) )->update_settings(
+			new \WP_REST_Request( [ 'client_id' => 'new' ] )
+		);
+
+		$this->assertTrue( $payload['connected'] );
+		$this->assertSame( 'constant', $payload['credentials_source'] );
+		$this->assertStringNotContainsString( 'const-secret', json_encode( $payload ) );
 	}
 
 	public function test_job_route_returns_sanitized_job(): void {

@@ -129,8 +129,8 @@ class SettingsController {
 
 		$this->settings->update( $values );
 
-		// Tokens belong to the old JobAdder app.
-		if ( isset( $values['client_id'] ) && (string) $this->settings->get( 'client_id' ) !== $old_id ) {
+		// Tokens belong to the old JobAdder app, unless the app is set in wp-config.php.
+		if ( (string) $this->settings->get( 'client_id' ) !== $old_id && 'constant' !== $this->settings->credentials()['source'] ) {
 			$this->settings->clear_tokens();
 		}
 
@@ -184,6 +184,7 @@ class SettingsController {
 		return [
 			'client_id'            => (string) $settings['client_id'],
 			'has_client_secret'    => $this->settings->has_client_secret(),
+			'credentials_source'   => $this->settings->credentials()['source'],
 			'board_id'             => (int) $settings['board_id'],
 			'apply_page_id'        => (int) $settings['apply_page_id'],
 			'form_id'              => (int) $settings['form_id'],

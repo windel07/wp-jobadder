@@ -64,7 +64,7 @@ class OAuth {
 	public function authorize_url( string $state ): string {
 		$params = [
 			'response_type' => 'code',
-			'client_id'     => (string) $this->settings->get( 'client_id' ),
+			'client_id'     => $this->settings->credentials()['client_id'],
 			'scope'         => self::SCOPES,
 			'redirect_uri'  => self::redirect_uri(),
 			'state'         => $state,
@@ -80,7 +80,7 @@ class OAuth {
 		$this->require_admin();
 		check_admin_referer( 'wpja_oauth_start' );
 
-		if ( '' === (string) $this->settings->get( 'client_id' ) || ! $this->settings->has_client_secret() ) {
+		if ( '' === $this->settings->credentials()['source'] ) {
 			$this->back_to_settings( 'missing_credentials' );
 		}
 
@@ -227,14 +227,20 @@ class OAuth {
 	 * @return array|WP_Error Normalized tokens or error.
 	 */
 	private function request_token( array $params ) {
+		$credentials = $this->settings->credentials();
+
+		if ( '' === $credentials['source'] ) {
+			return new WP_Error( 'wpja_missing_credentials', __( 'The JobAdder app credentials are missing.', 'wp-jobadder' ) );
+		}
+
 		$response = wp_remote_post(
 			self::TOKEN_URL,
 			[
 				'timeout' => 15,
 				'headers' => [ 'Accept' => 'application/json' ],
 				'body'    => $params + [
-					'client_id'     => (string) $this->settings->get( 'client_id' ),
-					'client_secret' => $this->settings->client_secret(),
+					'client_id'     => $credentials['client_id'],
+					'client_secret' => $credentials['client_secret'],
 				],
 			]
 		);

@@ -43,6 +43,60 @@ class SettingsTest extends TestCase {
 		$this->assertSame( 'secret-1', $settings->client_secret() );
 	}
 
+	private function settings_with_constants( string $id, string $secret ): Settings {
+		return new class( new Crypto(), [ $id, $secret ] ) extends Settings {
+			public function __construct( Crypto $crypto, private array $constants ) {
+				parent::__construct( $crypto );
+			}
+
+			protected function constant_credentials(): array {
+				return $this->constants;
+			}
+		};
+	}
+
+	public function test_constant_credentials_beat_saved_ones(): void {
+		$settings = $this->settings_with_constants( 'const-id', 'const-secret' );
+		$settings->update(
+			[
+				'client_id'     => 'db-id',
+				'client_secret' => 'db-secret',
+			]
+		);
+
+		$this->assertSame(
+			[
+				'client_id'     => 'const-id',
+				'client_secret' => 'const-secret',
+				'source'        => 'constant',
+			],
+			$settings->credentials()
+		);
+	}
+
+	public function test_partial_constants_fall_back_to_saved_credentials_without_mixing(): void {
+		$settings = $this->settings_with_constants( 'const-id', '' );
+
+		$this->assertSame( '', $settings->credentials()['source'] );
+		$this->assertSame( '', $settings->credentials()['client_id'] );
+
+		$settings->update(
+			[
+				'client_id'     => 'db-id',
+				'client_secret' => 'db-secret',
+			]
+		);
+
+		$this->assertSame(
+			[
+				'client_id'     => 'db-id',
+				'client_secret' => 'db-secret',
+				'source'        => 'settings',
+			],
+			$settings->credentials()
+		);
+	}
+
 	public function test_tokens_are_stored_encrypted(): void {
 		$settings = new Settings( new Crypto() );
 
